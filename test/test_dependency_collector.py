@@ -9,6 +9,7 @@ from imap_processing.ena_maps.utils.naming import MappableInstrumentShortName
 from imap_data_access.processing_input import AncillaryInput, ScienceInput
 
 from imap_l3_processing.utils import FurnishMetakernelOutput, SpiceKernelTypes
+
 from mapping_tool.dependency_collector import (
     DependencyCollector,
     MAPPING_TOOL_KERNEL_TYPES,
@@ -271,22 +272,10 @@ class TestDependencyCollector(unittest.TestCase):
         self.assertEqual(expected_pointing_sets, pointing_sets)
 
     @patch(f"{MODULE}.imap_data_access.query")
-    def test_get_pointing_sets_for_lo_survival_corrected(self, mock_query):
-        expected_pointing_sets = [
-            "l90-pset1",
-            "l90-pset2",
-        ]
-
-        mock_query.side_effect = [
-            [
-                create_imap_query_response_item(file_path="l90-pset1", start_date="20250104", version="v000"),
-                create_imap_query_response_item(file_path="l90-pset2", start_date="20250122", version="v000"),
-            ],
-        ]
-
-        descriptor = create_map_descriptor(
+    def test_get_pointing_sets_for_lo_maps(self, mock_query):
+        l3_descriptor = create_map_descriptor(
             frame_descriptor="sf",
-            resolution_str="nside2",
+            resolution_str="6deg",
             duration="2",
             instrument=MappableInstrumentShortName.LO,
             sensor="90",
@@ -296,29 +285,64 @@ class TestDependencyCollector(unittest.TestCase):
             spin_phase="ram",
             coordinate_system="hae",
         )
-        time_ranges = [
-            (
-                datetime(2025, 1, 1, tzinfo=timezone.utc),
-                datetime(2025, 2, 1, tzinfo=timezone.utc),
-            )
-        ]
-        dependency_collector = DependencyCollector(descriptor, time_ranges, False)
-        pointing_sets = dependency_collector.get_pointing_sets()
-
-        mock_query.assert_has_calls(
-            [
-                call(
-                    instrument="lo",
-                    data_level="l1c",
-                    descriptor="pset",
-                    start_date="20250101",
-                    end_date="20250201",
-                    version="latest",
-                )
-            ]
+        l2_descriptor = create_map_descriptor(
+            frame_descriptor="sf",
+            resolution_str="6deg",
+            duration="2",
+            instrument=MappableInstrumentShortName.LO,
+            sensor="90",
+            principal_data="ena",
+            species="h",
+            survival_corrected="nsp",
+            spin_phase="ram",
+            coordinate_system="hae",
         )
+        for descriptor, pset_data_level, pset_descriptors in (
+            (l2_descriptor, "l1b", ("goodtimes", "histrates", "bgrates")),
+            (l3_descriptor, "l1c", ("pset",)),
+        ):
+            with self.subTest(descriptor=descriptor, pset_data_level=pset_data_level):
+                expected_pointing_sets = [
+                    pset
+                    for pset_descriptor in pset_descriptors
+                    for pset in [f"l90-{pset_descriptor}1", f"l90-{pset_descriptor}2"]
+                ]
 
-        self.assertEqual(expected_pointing_sets, pointing_sets)
+                mock_query.side_effect = [
+                    [
+                        create_imap_query_response_item(
+                            file_path=f"l90-{pset_descriptor}1", start_date="20250104", version="v000"
+                        ),
+                        create_imap_query_response_item(
+                            file_path=f"l90-{pset_descriptor}2", start_date="20250122", version="v000"
+                        ),
+                    ]
+                    for pset_descriptor in pset_descriptors
+                ]
+
+                time_ranges = [
+                    (
+                        datetime(2025, 1, 1, tzinfo=timezone.utc),
+                        datetime(2025, 2, 1, tzinfo=timezone.utc),
+                    )
+                ]
+                dependency_collector = DependencyCollector(descriptor, time_ranges, False)
+                pointing_sets = dependency_collector.get_pointing_sets()
+
+                mock_query.assert_has_calls(
+                    [
+                        call(
+                            instrument="lo",
+                            data_level=pset_data_level,
+                            descriptor=pset_descriptor,
+                            start_date="20250101",
+                            end_date="20250201",
+                            major_version="latest",
+                        ) for pset_descriptor in pset_descriptors
+                    ]
+                )
+
+                self.assertEqual(expected_pointing_sets, pointing_sets)
 
     @patch(f"{MODULE}.imap_data_access.query")
     def test_get_ancillary_dependencies_finds_nearest_files_to_map_end_date(self, mock_query):
