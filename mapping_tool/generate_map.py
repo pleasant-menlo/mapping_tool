@@ -20,6 +20,7 @@ from mapping_tool.dependency_collector import DependencyCollector
 import spiceypy
 
 from mapping_tool.mapping_tool_descriptor import MappingToolDescriptor
+from mapping_tool.utils import get_data_level_for_descriptor
 
 logger = logging.getLogger(__name__)
 
@@ -85,17 +86,6 @@ def get_dependencies_for_lo_l3_map(map_descriptor: MappingToolDescriptor) -> lis
             return [replace(map_descriptor, survival_corrected="nsp")]
         case _:
             raise ValueError("Don't know correct dependencies for", map_descriptor)
-
-
-def get_data_level_for_descriptor(descriptor: MappingToolDescriptor):
-    if descriptor.instrument == MappableInstrumentShortName.GLOWS or descriptor.instrument == MappableInstrumentShortName.IDEX:
-        return DataLevel.NA
-    elif descriptor.survival_corrected == "sp" or "combined" == descriptor.sensor or descriptor.principal_data in (
-            "spx", "spxnbs"):
-        return DataLevel.L3
-    else:
-        return DataLevel.L2
-
 
 def generate_map(dependency_collector: DependencyCollector) -> Path:
     descriptor = dependency_collector.descriptor
