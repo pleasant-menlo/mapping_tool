@@ -16,7 +16,9 @@ from imap_processing.ena_maps.utils.naming import MappableInstrumentShortName, M
 from imap_data_access.processing_input import AncillaryInput, ScienceInput
 from imap_data_access.file_validation import AncillaryFilePath, Version
 
+from mapping_tool.configuration import DataLevel
 from mapping_tool.mapping_tool_descriptor import MappingToolDescriptor
+from mapping_tool.utils import get_data_level_for_descriptor
 
 MAPPING_TOOL_KERNEL_TYPES = [
     SpiceKernelTypes.Leapseconds,
@@ -46,11 +48,12 @@ class DependencyCollector:
         self.include_predicted_ephemeris = include_predicted_ephemeris
 
     def get_pointing_sets(self) -> list[str]:
-        pset_descriptors = self._map_instrument_pset_descriptors()
-        assert len(pset_descriptors) > 0
-        return self._find_psets_in_time_ranges(self._query_psets(pset_descriptors))
+        pset_keys = self._map_instrument_pset_keys()
+        assert len(pset_keys) > 0
+        return self._find_psets_in_time_ranges(self._query_psets(pset_keys))
 
-    def _map_instrument_pset_descriptors(self):
+    def _map_instrument_pset_keys(self):
+        pset_data_level = "l1c"
         map_instrument_pset_descriptors = []
         if self.descriptor.instrument == MappableInstrumentShortName.HI:
             if self.descriptor.sensor in ["45", "combined"]:
@@ -59,7 +62,14 @@ class DependencyCollector:
                 map_instrument_pset_descriptors.append("90sensor-pset")
 
         elif self.descriptor.instrument == MappableInstrumentShortName.LO:
-            map_instrument_pset_descriptors.append("pset")
+            data_level = get_data_level_for_descriptor(self.descriptor)
+            if data_level == DataLevel.L2:
+                pset_data_level = "l1b"
+                map_instrument_pset_descriptors.extend(["goodtimes","histrates","bgrates"])
+            elif data_level == DataLevel.L3:
+                map_instrument_pset_descriptors.append("pset")
+            else:
+                raise ValueError(f"Invalid data level for Lo: {data_level}")
 
         elif self.descriptor.instrument == MappableInstrumentShortName.ULTRA:
             pset_string = "spacecraftpset" if self.descriptor.frame_descriptor == "sf" else "heliopset"
@@ -67,17 +77,22 @@ class DependencyCollector:
                 map_instrument_pset_descriptors.append(f"45sensor-{pset_string}")
             if self.descriptor.sensor in ["90", "combined"]:
                 map_instrument_pset_descriptors.append(f"90sensor-{pset_string}")
-        return map_instrument_pset_descriptors
 
-    def _query_psets(self, pset_descriptors: list[str]) -> list[dict]:
+        map_instrument_pset_keys = [
+            (pset_data_level, pset_descriptor)
+            for pset_descriptor in map_instrument_pset_descriptors
+        ]
+        return map_instrument_pset_keys
+
+    def _query_psets(self, pset_keys: list[tuple[str, str]]) -> list[dict]:
         query_results = []
-        for pset_descriptor in pset_descriptors:
+        for pset_data_level, pset_descriptor in pset_keys:
             query_results.extend(
                 imap_data_access.query(
                     instrument=self.descriptor.instrument.name.lower(),
                     start_date=self.start_date.strftime("%Y%m%d"),
                     end_date=self.end_date.strftime("%Y%m%d"),
-                    data_level="l1c",
+                    data_level=pset_data_level,
                     descriptor=pset_descriptor,
                     version="latest"
                 )

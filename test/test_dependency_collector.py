@@ -58,7 +58,6 @@ class TestDependencyCollector(unittest.TestCase):
         cases = [
             ("sf", MappableInstrumentShortName.HI, "90", "90sensor-pset"),
             ("sf", MappableInstrumentShortName.HI, "45", "45sensor-pset"),
-            ("sf", MappableInstrumentShortName.LO, "90", "pset"),
             ("sf", MappableInstrumentShortName.ULTRA, "90", "90sensor-spacecraftpset"),
             ("sf", MappableInstrumentShortName.ULTRA, "45", "45sensor-spacecraftpset"),
             ("hf", MappableInstrumentShortName.ULTRA, "90", "90sensor-heliopset"),
@@ -337,7 +336,7 @@ class TestDependencyCollector(unittest.TestCase):
                             descriptor=pset_descriptor,
                             start_date="20250101",
                             end_date="20250201",
-                            major_version="latest",
+                            version="latest",
                         ) for pset_descriptor in pset_descriptors
                     ]
                 )
